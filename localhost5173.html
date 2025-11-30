@@ -1,0 +1,702 @@
+<!--
+Smart City Management System - Single-file HTML (paste into Notepad and save as `smartcity.html`)
+Features:
+- Responsive layout with top nav + sidebar
+- Hash-based routing between pages (Dashboard, Services, Traffic, Utilities, Reports, Admin, Contact)
+- Mock login/logout for admin/users
+- Cards, tables, Chart.js charts, searchable/filterable lists
+- Leaflet interactive map for Traffic visualization
+- Dark/Light toggle, notifications, simple role management UI (mock)
+- Uses TailwindCSS (cdn), Chart.js (cdn), Leaflet (cdn)
+Open this file in a browser to run (internet required for CDN assets).
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Smart City Management System</title>
+
+  <!-- Tailwind CDN (for quick styling) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js for charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- Leaflet for interactive map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Icons -->
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+  <style>
+    /* Small custom styles */
+    html,body,#app { height: 100%; }
+    #map { height: 300px; width: 100%; border-radius: 0.5rem; }
+    .card { background: var(--card-bg); border-radius: .5rem; padding: 1rem; box-shadow: var(--card-shadow); }
+    :root {
+      --bg: #f8fafc;
+      --card-bg: white;
+      --text: #0f172a;
+      --card-shadow: 0 6px 18px rgba(12, 16, 21, 0.06);
+    }
+    [data-theme="dark"] {
+      --bg: #0b1220;
+      --card-bg: #071025;
+      --text: #e6eef8;
+      --card-shadow: 0 6px 18px rgba(2,6,23,0.7);
+    }
+    body { background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .nav-link.active { background: rgba(99,102,241,0.12); border-radius: .375rem; }
+    .hidden-on-mobile { display: none; }
+    @media(min-width: 768px){ .hidden-on-mobile { display: block; } }
+  </style>
+</head>
+<body>
+  <div id="app" class="min-h-screen flex flex-col" data-theme="light">
+    <!-- Top bar -->
+    <header class="flex items-center justify-between p-4 md:px-8 border-b" style="border-color:rgba(0,0,0,0.06)">
+      <div class="flex items-center gap-3">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/Globe_icon.svg" alt="City Logo" class="w-10 h-10"/>
+        <div>
+          <div class="text-lg font-semibold">SmartCity — Metropolis</div>
+          <div class="text-xs text-slate-500 hidden-on-mobile">Connected. Efficient. Live.</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <input id="globalSearch" placeholder="Search services, reports..." class="px-3 py-2 rounded-lg border focus:outline-none" />
+        <button id="notifBtn" class="p-2 rounded-md hover:bg-slate-100" title="Notifications">
+          <span class="material-icons">notifications</span>
+        </button>
+
+        <button id="themeToggle" class="px-3 py-2 rounded-md border">Dark</button>
+
+        <div id="authArea" class="flex items-center gap-2">
+          <button id="loginBtn" class="px-3 py-2 rounded-md bg-indigo-600 text-white">Admin Login</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+      <!-- Sidebar -->
+      <aside class="w-16 md:w-64 p-3 border-r" style="border-color:rgba(0,0,0,0.04);">
+        <nav class="flex flex-col gap-2">
+          <a href="#/dashboard" class="nav-link flex items-center gap-3 p-2" data-route="dashboard"><span class="material-icons">dashboard</span><span class="hidden md:inline">Dashboard</span></a>
+          <a href="#/services" class="nav-link flex items-center gap-3 p-2" data-route="services"><span class="material-icons">room_service</span><span class="hidden md:inline">Services</span></a>
+          <a href="#/traffic" class="nav-link flex items-center gap-3 p-2" data-route="traffic"><span class="material-icons">traffic</span><span class="hidden md:inline">Traffic</span></a>
+          <a href="#/utilities" class="nav-link flex items-center gap-3 p-2" data-route="utilities"><span class="material-icons">bolt</span><span class="hidden md:inline">Utilities</span></a>
+          <a href="#/reports" class="nav-link flex items-center gap-3 p-2" data-route="reports"><span class="material-icons">assessment</span><span class="hidden md:inline">Reports</span></a>
+          <a href="#/admin" class="nav-link flex items-center gap-3 p-2" data-route="admin"><span class="material-icons">admin_panel_settings</span><span class="hidden md:inline">Admin</span></a>
+          <a href="#/contact" class="nav-link flex items-center gap-3 p-2" data-route="contact"><span class="material-icons">contact_mail</span><span class="hidden md:inline">Contact</span></a>
+        </nav>
+
+        <!-- Quick summary cards (mobile collapsed) -->
+        <div class="mt-6 hidden md:block">
+          <div class="card mb-3">
+            <div class="text-xs text-slate-500">Traffic Status</div>
+            <div id="miniTraffic" class="text-lg font-semibold">Moderate</div>
+          </div>
+          <div class="card mb-3">
+            <div class="text-xs text-slate-500">Energy Consumption</div>
+            <div id="miniEnergy" class="text-lg font-semibold">4.2 MW</div>
+          </div>
+          <div class="card">
+            <div class="text-xs text-slate-500">Ongoing Events</div>
+            <div id="miniEvents" class="text-lg font-semibold">3</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main content -->
+      <main class="flex-1 p-4 md:p-8 overflow-auto">
+        <!-- Routes / Pages -->
+        <section id="page-dashboard" class="page">
+          <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
+            <h1 class="text-2xl font-bold">Dashboard</h1>
+            <div class="flex gap-2">
+              <button class="px-3 py-2 rounded-md border" onclick="refreshCityData()">Refresh</button>
+              <button class="px-3 py-2 rounded-md border" onclick="openGenerateReport()">Generate Report</button>
+            </div>
+          </div>
+
+          <!-- Quick cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+            <div class="card">
+              <div class="flex justify-between items-start">
+                <div>
+                  <div class="text-xs text-slate-500">Traffic Congestion</div>
+                  <div id="cardTraffic" class="text-2xl font-semibold">Stable — 42%</div>
+                </div>
+                <div class="text-3xl material-icons">traffic</div>
+              </div>
+              <div class="mt-3 text-sm text-slate-500">Alerts: <span id="trafficAlerts">2</span></div>
+            </div>
+
+            <div class="card">
+              <div class="flex justify-between items-start">
+                <div>
+                  <div class="text-xs text-slate-500">Energy Usage (today)</div>
+                  <div id="cardEnergy" class="text-2xl font-semibold">4.2 MW</div>
+                </div>
+                <div class="text-3xl material-icons">bolt</div>
+              </div>
+              <div class="mt-3 text-sm text-slate-500">Renewables: <span id="renewPercent">32%</span></div>
+            </div>
+
+            <div class="card">
+              <div class="flex justify-between items-start">
+                <div>
+                  <div class="text-xs text-slate-500">Active Events</div>
+                  <div id="cardEvents" class="text-2xl font-semibold">3</div>
+                </div>
+                <div class="text-3xl material-icons">event</div>
+              </div>
+              <div class="mt-3 text-sm text-slate-500">Next: City Marathon at 5 PM</div>
+            </div>
+          </div>
+
+          <!-- Charts and Map -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-6">
+            <div class="card lg:col-span-2">
+              <div class="flex items-center justify-between mb-3">
+                <div><strong>City Metrics Overview</strong><div class="text-xs text-slate-500">Traffic / Energy / Water trends</div></div>
+                <div class="text-xs text-slate-500">Last 7 days</div>
+              </div>
+              <canvas id="overviewChart" height="160"></canvas>
+            </div>
+
+            <div class="card">
+              <strong>Traffic Map</strong>
+              <div id="map" class="mt-3"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Services -->
+        <section id="page-services" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Services</h1>
+            <div class="text-sm text-slate-500">Search and access public services</div>
+          </div>
+
+          <div class="mt-4 card">
+            <div class="flex items-center justify-between mb-3">
+              <input id="serviceSearch" placeholder="Search services (hospital, school, transport...)" class="px-3 py-2 rounded-md border w-full md:w-1/2" />
+              <button class="ml-3 px-3 py-2 rounded-md border" onclick="renderServices()">Search</button>
+            </div>
+            <div id="servicesList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+
+        <!-- Traffic -->
+        <section id="page-traffic" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Traffic Management</h1>
+            <div class="text-sm text-slate-500">Real-time monitoring & alerts</div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-6">
+            <div class="card lg:col-span-2">
+              <div class="flex justify-between items-center mb-3">
+                <strong>Live Congestion (by zone)</strong>
+                <select id="zoneFilter" class="px-2 py-1 rounded-md border" onchange="renderTrafficTable()">
+                  <option value="all">All Zones</option>
+                </select>
+              </div>
+              <div class="overflow-auto">
+                <table class="w-full text-left">
+                  <thead class="text-xs text-slate-500">
+                    <tr><th class="p-2">Zone</th><th class="p-2">Status</th><th class="p-2">Avg Speed</th><th class="p-2">Incidents</th></tr>
+                  </thead>
+                  <tbody id="trafficTable"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <strong>Live Alerts</strong>
+              <ul id="alertList" class="mt-3 space-y-2 text-sm"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- Utilities -->
+        <section id="page-utilities" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Utilities Management</h1>
+            <div class="text-sm text-slate-500">Water, Electricity, Waste & Streetlights</div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="card">
+              <strong>Water Supply</strong>
+              <div class="mt-3 text-sm">Reservoir Level: <span id="reservoirLevel">68%</span></div>
+              <div class="mt-2">
+                <button class="px-3 py-2 rounded-md border mt-3" onclick="mockAction('Water distribution schedule updated')">Update Schedule</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <strong>Electricity</strong>
+              <div class="mt-3 text-sm">Grid Load: <span id="gridLoad">72%</span></div>
+              <div class="mt-2">
+                <button class="px-3 py-2 rounded-md border mt-3" onclick="mockAction('Smart light schedule applied')">Apply Smart Light Settings</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <strong>Waste Collection</strong>
+              <div class="mt-3 text-sm">Next pickup: Downtown at 6 AM</div>
+            </div>
+
+            <div class="card">
+              <strong>Streetlights</strong>
+              <div class="mt-3 text-sm">Adaptive Mode: Enabled</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Reports -->
+        <section id="page-reports" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Reports</h1>
+            <div class="flex gap-2">
+              <select id="reportType" class="px-2 py-1 rounded-md border">
+                <option value="performance">Performance</option>
+                <option value="complaints">Complaints</option>
+                <option value="utility">Utility Usage</option>
+              </select>
+              <button class="px-3 py-2 rounded-md border" onclick="generateMockReport()">Generate</button>
+            </div>
+          </div>
+
+          <div class="mt-6 card">
+            <div id="reportOutput" class="text-sm text-slate-700">No reports generated yet.</div>
+          </div>
+        </section>
+
+        <!-- Admin -->
+        <section id="page-admin" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Admin Panel</h1>
+            <div class="text-sm text-slate-500">User & role management</div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="card">
+              <strong>Users</strong>
+              <div class="mt-3">
+                <table class="w-full text-left text-sm">
+                  <thead class="text-xs text-slate-500"><tr><th class="p-2">Name</th><th class="p-2">Role</th><th class="p-2">Actions</th></tr></thead>
+                  <tbody id="userTable"></tbody>
+                </table>
+              </div>
+              <div class="mt-3">
+                <input id="newUserName" placeholder="Name" class="px-2 py-1 rounded-md border mr-2" />
+                <select id="newUserRole" class="px-2 py-1 rounded-md border">
+                  <option>user</option>
+                  <option>admin</option>
+                  <option>operator</option>
+                </select>
+                <button class="px-3 py-2 rounded-md border ml-2" onclick="addUser()">Add</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <strong>City Settings</strong>
+              <div class="mt-3 text-sm">
+                <label class="block">City Name<input id="cityName" class="px-2 py-1 rounded-md border w-full mt-2" value="Metropolis" /></label>
+                <label class="block mt-3">Time Zone<select id="timeZone" class="px-2 py-1 rounded-md border w-full mt-2"><option>Asia/Kolkata</option><option>UTC</option></select></label>
+                <button class="px-3 py-2 rounded-md border mt-3" onclick="saveSettings()">Save</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Contact -->
+        <section id="page-contact" class="page hidden">
+          <div class="flex items-center justify-between">
+            <h1 class="text-2xl font-bold">Contact</h1>
+            <div class="text-sm text-slate-500">Citizen queries or complaints</div>
+          </div>
+
+          <div class="mt-4 card">
+            <form id="contactForm" onsubmit="submitContact(event)">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <input id="contactName" placeholder="Your name" required class="px-3 py-2 rounded-md border" />
+                <input id="contactEmail" placeholder="Email" required type="email" class="px-3 py-2 rounded-md border" />
+                <select id="contactType" class="px-3 py-2 rounded-md border">
+                  <option>Complaint</option>
+                  <option>Query</option>
+                  <option>Feedback</option>
+                </select>
+                <input id="contactLocation" placeholder="Location (optional)" class="px-3 py-2 rounded-md border" />
+              </div>
+              <textarea id="contactMessage" placeholder="Message..." required class="w-full mt-3 px-3 py-2 rounded-md border"></textarea>
+              <div class="mt-3">
+                <button class="px-4 py-2 rounded-md bg-indigo-600 text-white">Send</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="p-4 text-xs text-center text-slate-500 border-t" style="border-color:rgba(0,0,0,0.04)">
+      © <span id="footerYear"></span> SmartCity Management • Built for demo
+    </footer>
+  </div>
+
+  <!-- Login Modal (simple) -->
+  <div id="loginModal" class="fixed inset-0 bg-black/40 hidden items-center justify-center">
+    <div class="bg-white dark:bg-gray-900 rounded-lg p-6 w-96">
+      <h3 class="text-lg font-semibold mb-3">Admin Login</h3>
+      <form id="loginForm" onsubmit="doLogin(event)">
+        <input id="loginUser" placeholder="username" class="w-full px-3 py-2 rounded-md border mb-2" required />
+        <input id="loginPass" placeholder="password" type="password" class="w-full px-3 py-2 rounded-md border mb-3" required />
+        <div class="flex justify-end gap-2">
+          <button type="button" class="px-3 py-2 rounded-md border" onclick="closeLogin()">Cancel</button>
+          <button class="px-3 py-2 rounded-md bg-indigo-600 text-white">Login</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /***********************
+     * Mock data & helpers
+     ***********************/
+    const mock = {
+      zones: [
+        { id: 'north', name: 'North District', status: 'Moderate', speed: '35 km/h', incidents: 1, lat: 28.67, lon: 77.22 },
+        { id: 'central', name: 'Central Business', status: 'High', speed: '18 km/h', incidents: 3, lat: 28.61, lon: 77.23 },
+        { id: 'east', name: 'East Residential', status: 'Low', speed: '54 km/h', incidents: 0, lat: 28.59, lon: 77.27 },
+        { id: 'south', name: 'South Industrial', status: 'Moderate', speed: '41 km/h', incidents: 2, lat: 28.55, lon: 77.20 },
+      ],
+      services: [
+        { name: 'General Hospital', type: 'Hospital', phone: '01234-567890', hours: '24/7' },
+        { name: 'North High School', type: 'School', phone: '01234-111222', hours: '8AM-4PM' },
+        { name: 'City Bus - Route 5', type: 'Transport', phone: '-', hours: '05:00-23:00' },
+      ],
+      users: [{ name: 'Alice', role: 'admin' }, { name: 'Bob', role: 'operator' }, { name: 'Charlie', role: 'user' }]
+    };
+
+    let isLoggedIn = false;
+    let currentUser = null;
+
+    // Utility: show a toast-like notification
+    function notify(msg) {
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.className = 'fixed right-4 bottom-6 bg-indigo-600 text-white px-4 py-2 rounded-md shadow-lg';
+      document.body.appendChild(t);
+      setTimeout(()=> t.remove(), 3500);
+    }
+
+    function mockAction(text) { notify(text); }
+
+    /***********************
+     * Routing
+     ***********************/
+    const pages = ['dashboard','services','traffic','utilities','reports','admin','contact'];
+    function showPage(name) {
+      pages.forEach(p=> document.getElementById('page-'+p).classList.add('hidden'));
+      const target = document.getElementById('page-'+name);
+      if (target) target.classList.remove('hidden');
+
+      // highlight nav
+      document.querySelectorAll('.nav-link').forEach(a=>{
+        a.classList.remove('active');
+        if (a.dataset.route === name) a.classList.add('active');
+      });
+
+      // update hash if needed
+      if (location.hash !== '#/'+name) location.hash = '#/'+name;
+    }
+
+    function handleHash() {
+      const hash = location.hash.replace('#/','') || 'dashboard';
+      if (!pages.includes(hash)) { showPage('dashboard'); return; }
+      showPage(hash);
+      // run page-specific renderers
+      if (hash === 'services') renderServices();
+      if (hash === 'traffic') renderTrafficTable();
+      if (hash === 'admin') renderUsers();
+    }
+    window.addEventListener('hashchange', handleHash);
+
+    /***********************
+     * Dashboard: charts + map
+     ***********************/
+    let overviewChart = null;
+    function initOverviewChart() {
+      const ctx = document.getElementById('overviewChart').getContext('2d');
+      overviewChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: ['Day -6','-5','-4','-3','-2','-1','Today'],
+          datasets: [
+            { label: 'Traffic Index', data: [45,52,48,50,44,46,42], tension:0.4, fill:false },
+            { label: 'Energy (MW)', data: [3.8,4.0,4.1,4.3,4.0,4.4,4.2], tension:0.4, fill:false },
+            { label: 'Water Usage (ML)', data: [120,110,117,130,125,123,118], tension:0.4, fill:false }
+          ]
+        },
+        options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'bottom'}} }
+      });
+    }
+
+    let map = null;
+    function initMap() {
+      map = L.map('map').setView([28.61,77.23], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      renderTrafficMarkers();
+    }
+    function renderTrafficMarkers() {
+      if (!map) return;
+      // clear layers
+      map.eachLayer((layer)=>{ if (layer.options && layer.options.pane === undefined) return; });
+      mock.zones.forEach(z=>{
+        const color = z.status === 'High' ? 'red' : z.status === 'Moderate' ? 'orange' : 'green';
+        L.circle([z.lat,z.lon], { radius: 600, color, fillColor: color, fillOpacity: 0.2 }).addTo(map)
+          .bindPopup(`<strong>${z.name}</strong><br>Status: ${z.status}<br>Speed: ${z.speed}`);
+      });
+    }
+
+    /***********************
+     * Services
+     ***********************/
+    function renderServices() {
+      const container = document.getElementById('servicesList');
+      const query = (document.getElementById('serviceSearch').value || '').toLowerCase();
+      container.innerHTML = '';
+      mock.services.filter(s => !query || s.name.toLowerCase().includes(query) || s.type.toLowerCase().includes(query))
+        .forEach(s=>{
+          const el = document.createElement('div');
+          el.className = 'p-3 border rounded-md';
+          el.innerHTML = `<div class="font-semibold">${s.name}</div><div class="text-xs text-slate-500">${s.type} • ${s.hours} • ${s.phone}</div>
+            <div class="mt-2"><button class="px-2 py-1 rounded-md border" onclick="mockAction('Requested ${s.name}')">Request</button></div>`;
+          container.appendChild(el);
+        });
+    }
+
+    /***********************
+     * Traffic table & alerts
+     ***********************/
+    function renderTrafficTable() {
+      const zoneSelect = document.getElementById('zoneFilter');
+      zoneSelect.innerHTML = '<option value="all">All Zones</option>';
+      mock.zones.forEach(z => zoneSelect.innerHTML += `<option value="${z.id}">${z.name}</option>`);
+
+      const filter = zoneSelect.value || 'all';
+      const tbody = document.getElementById('trafficTable');
+      tbody.innerHTML = '';
+      const rows = mock.zones.filter(z => filter === 'all' || z.id === filter);
+      rows.forEach(z=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="p-2">${z.name}</td>
+          <td class="p-2">${z.status}</td>
+          <td class="p-2">${z.speed}</td>
+          <td class="p-2">${z.incidents}</td>`;
+        tbody.appendChild(tr);
+      });
+
+      // alerts list
+      const alerts = document.getElementById('alertList');
+      alerts.innerHTML = '';
+      mock.zones.filter(z => z.incidents > 0).forEach(z => {
+        const li = document.createElement('li');
+        li.className = 'p-2 border rounded-md';
+        li.textContent = `${z.incidents} incident(s) at ${z.name} — ${z.status} congestion`;
+        alerts.appendChild(li);
+      });
+
+      // mini summaries
+      document.getElementById('miniTraffic').textContent = rows.length ? rows[0].status : 'N/A';
+      document.getElementById('trafficAlerts').textContent = mock.zones.reduce((a,b)=>a+b.incidents,0);
+    }
+
+    /***********************
+     * Reports & Admin helpers
+     ***********************/
+    function generateMockReport() {
+      const type = document.getElementById('reportType').value;
+      document.getElementById('reportOutput').textContent = `Generated ${type} report at ${new Date().toLocaleString()}. (Mock data)`;
+      notify('Report generated');
+    }
+
+    function openGenerateReport() {
+      location.hash = '#/reports';
+      document.getElementById('reportOutput').textContent = 'Generating performance summary...';
+      setTimeout(generateMockReport, 700);
+    }
+
+    function renderUsers() {
+      const tbody = document.getElementById('userTable');
+      tbody.innerHTML = '';
+      mock.users.forEach((u, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="p-2">${u.name}</td><td class="p-2">${u.role}</td>
+          <td class="p-2"><button class="px-2 py-1 rounded-md border" onclick="removeUser(${i})">Remove</button></td>`;
+        tbody.appendChild(tr);
+      });
+    }
+    function addUser() {
+      const name = document.getElementById('newUserName').value.trim();
+      const role = document.getElementById('newUserRole').value;
+      if (!name) return notify('Name needed');
+      mock.users.push({name, role});
+      document.getElementById('newUserName').value = '';
+      renderUsers();
+      notify('User added');
+    }
+    function removeUser(idx) {
+      if (!confirm('Remove user?')) return;
+      mock.users.splice(idx,1);
+      renderUsers();
+      notify('User removed');
+    }
+    function saveSettings() {
+      const city = document.getElementById('cityName').value;
+      notify('Settings saved for ' + city);
+      document.querySelector('#app h1')?.focus();
+    }
+
+    /***********************
+     * Contact form & search
+     ***********************/
+    function submitContact(e) {
+      e.preventDefault();
+      const name = document.getElementById('contactName').value;
+      const type = document.getElementById('contactType').value;
+      notify(`Thanks ${name}. ${type} received.`);
+      e.target.reset();
+    }
+
+    document.getElementById('globalSearch').addEventListener('keydown', (e)=>{
+      if (e.key === 'Enter') {
+        const q = e.target.value.trim();
+        // quick search: if contains 'traffic' go to traffic, 'hospital' -> services, else search services
+        if (/traffic/i.test(q)) location.hash = '#/traffic';
+        else { location.hash = '#/services'; document.getElementById('serviceSearch').value = q; renderServices(); }
+      }
+    });
+
+    /***********************
+     * Auth (mock)
+     ***********************/
+    function openLogin() { document.getElementById('loginModal').classList.remove('hidden'); document.getElementById('loginModal').classList.add('flex'); }
+    function closeLogin() { document.getElementById('loginModal').classList.add('hidden'); document.getElementById('loginModal').classList.remove('flex'); }
+    function doLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('loginUser').value;
+      const p = document.getElementById('loginPass').value;
+      // mock check: admin / admin -> admin
+      if (u === 'admin' && p === 'admin') {
+        isLoggedIn = true; currentUser = { name: 'Administrator', role: 'admin' };
+        closeLogin(); updateAuthUI();
+        notify('Admin logged in');
+        location.hash = '#/admin';
+      } else {
+        // mock regular user credential
+        isLoggedIn = true; currentUser = { name: u, role: 'user' };
+        closeLogin(); updateAuthUI();
+        notify('Logged in as ' + u);
+      }
+    }
+    function doLogout() {
+      isLoggedIn = false; currentUser = null; updateAuthUI(); notify('Logged out');
+    }
+    function updateAuthUI() {
+      const authArea = document.getElementById('authArea');
+      authArea.innerHTML = '';
+      if (!isLoggedIn) {
+        const btn = document.createElement('button');
+        btn.id = 'loginBtn'; btn.className = 'px-3 py-2 rounded-md bg-indigo-600 text-white'; btn.textContent = 'Admin Login';
+        btn.onclick = openLogin;
+        authArea.appendChild(btn);
+      } else {
+        const span = document.createElement('div'); span.className='text-sm mr-2 hidden md:block'; span.textContent = currentUser.name;
+        const out = document.createElement('button'); out.className = 'px-3 py-2 rounded-md border'; out.textContent = 'Logout';
+        out.onclick = doLogout;
+        authArea.appendChild(span); authArea.appendChild(out);
+      }
+    }
+
+    /***********************
+     * Theme toggle
+     ***********************/
+    const appRoot = document.getElementById('app');
+    document.getElementById('themeToggle').addEventListener('click', ()=>{
+      const cur = appRoot.getAttribute('data-theme') || 'light';
+      const next = cur === 'light' ? 'dark' : 'light';
+      appRoot.setAttribute('data-theme', next);
+      document.getElementById('themeToggle').textContent = next === 'light' ? 'Dark' : 'Light';
+    });
+
+    /***********************
+     * Notifications button demo
+     ***********************/
+    document.getElementById('notifBtn').addEventListener('click', ()=>{
+      notify('City Alert: Heavy traffic on Central Business (3 incidents).');
+    });
+
+    /***********************
+     * Init on load
+     ***********************/
+    function refreshCityData() {
+      // randomize a few values to simulate live updates
+      const energy = (3.6 + Math.random() * 0.8).toFixed(2);
+      const events = 2 + Math.floor(Math.random()*3);
+      document.getElementById('cardEnergy').textContent = energy + ' MW';
+      document.getElementById('cardEvents').textContent = events;
+      document.getElementById('miniEnergy').textContent = energy + ' MW';
+      document.getElementById('miniEvents').textContent = events;
+      if (overviewChart) {
+        overviewChart.data.datasets[1].data = overviewChart.data.datasets[1].data.slice(0,6).concat([parseFloat(energy)]);
+        overviewChart.update();
+      }
+    }
+
+    function initAll() {
+      document.getElementById('footerYear').textContent = new Date().getFullYear();
+      // wire nav links to hash (already anchored)
+      document.querySelectorAll('.nav-link').forEach(a => a.addEventListener('click', ()=>{}));
+      // initial render
+      initOverviewChart();
+      initMap();
+      renderTrafficTable();
+      renderServices();
+      renderUsers();
+      updateAuthUI();
+      handleHash();
+    }
+
+    // contact form
+    window.submitContact = submitContact;
+    window.renderServices = renderServices;
+    window.renderTrafficTable = renderTrafficTable;
+    window.generateMockReport = generateMockReport;
+    window.addUser = addUser;
+    window.removeUser = removeUser;
+    window.saveSettings = saveSettings;
+    window.openLogin = openLogin;
+    window.closeLogin = closeLogin;
+    window.doLogin = doLogin;
+    window.doLogout = doLogout;
+    window.refreshCityData = refreshCityData;
+    window.openGenerateReport = openGenerateReport;
+    window.mockAction = mockAction;
+
+    document.getElementById('loginBtn')?.addEventListener('click', openLogin);
+    document.getElementById('loginForm')?.addEventListener('submit', doLogin);
+
+    // start
+    window.addEventListener('load', initAll);
+  </script>
+</body>
+</html>
